@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -8,7 +9,11 @@ import (
 	"github.com/ernestrc/sensible/find"
 )
 
-var browsers = []string{ /* "$BROWSER", */ "open", "google-chrome-stable", "firefox", "chromium"}
+// browsers is the ordered fallback list tried when $BROWSER is unset.
+// xdg-open (Linux) and open (macOS) delegate to the OS default-handler
+// registry, so they come first and cover the common case without
+// hard-coding specific browser binary names.
+var browsers = []string{ /* "$BROWSER", */ "xdg-open", "open", "google-chrome-stable", "firefox", "chromium"}
 
 var selectedExec string
 var selectedBrowser *Browser
@@ -25,16 +30,17 @@ func findBrowser(browsers []string) (browser *Browser, err error) {
 		return NewBrowser(selectedExec), nil
 	}
 	for _, browser := range browsers {
-		selectedExec, err = find.Executable(browser)
-		if err != nil {
-			return nil, err
-		}
-		if selectedExec != "" {
+		exec, lookErr := find.Executable(browser)
+		if lookErr == nil {
+			selectedExec = exec
 			return NewBrowser(selectedExec), nil
+		}
+		if !errors.Is(lookErr, find.ErrNotFound) {
+			return nil, lookErr
 		}
 	}
 
-	return nil, fmt.Errorf("FindBrowser: could not find an browser; please set $BROWSER environment variable or install one of the following browsers: %v", browsers)
+	return nil, fmt.Errorf("FindBrowser: could not find a browser; please set $BROWSER environment variable or install one of the following browsers: %v", browsers)
 }
 
 // NewBrowser will create a new Browser struct with the given executable path
